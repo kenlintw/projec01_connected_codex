@@ -67,9 +67,17 @@ $masterRoot = Join-Path $NasRoot 'Master'
 $vmIncoming = Join-Path $incomingRoot $VmName
 $lockFile = Join-Path $NasRoot 'sync.lock'
 $lockHandle = $null
+$lockAcquired = $false
 
 try {
-    $lockHandle = [System.IO.File]::Open($lockFile, [System.IO.FileMode]::CreateNew, [System.IO.FileAccess]::ReadWrite, [System.IO.FileShare]::None)
+    try {
+        $lockHandle = [System.IO.File]::Open($lockFile, [System.IO.FileMode]::CreateNew, [System.IO.FileAccess]::ReadWrite, [System.IO.FileShare]::None)
+        $lockAcquired = $true
+    }
+    catch [System.IO.IOException] {
+        Write-Log "Skipped sync because lock is in use: $($_.Exception.Message)"
+        exit 0
+    }
 
     if (-not (Test-Path -LiteralPath $incomingRoot)) {
         New-Item -Path $incomingRoot -ItemType Directory -Force | Out-Null
@@ -94,10 +102,6 @@ try {
 
     Write-Log 'Sync completed successfully.'
 }
-catch [System.IO.IOException] {
-    Write-Log "Skipped sync because lock is in use: $($_.Exception.Message)"
-    exit 0
-}
 catch {
     Write-Log "Sync failed: $($_.Exception.Message)"
     exit 1
@@ -107,7 +111,7 @@ finally {
         $lockHandle.Close()
     }
 
-    if (Test-Path -LiteralPath $lockFile) {
+    if ($lockAcquired -and (Test-Path -LiteralPath $lockFile)) {
         Remove-Item -LiteralPath $lockFile -Force -ErrorAction SilentlyContinue
     }
 }
