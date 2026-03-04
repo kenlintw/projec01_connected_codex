@@ -91,3 +91,35 @@ Register-ScheduledTask -TaskName 'MiramarResSync' -Action $action -Trigger $trig
 - If two VMs change the same file at nearly the same time, the newest timestamp normally wins.
 - Keep all VM clocks synchronized (NTP) for reliable conflict resolution.
 - For Azure Files production use, prefer private endpoint + least-privilege access control.
+
+
+## Option B: Use Azure Blob Storage (code changes required)
+
+If you prefer Blob Storage instead of SMB, use the new script `Sync-MiramarRes-Blob.ps1`.
+
+### Key differences from SMB/NAS mode
+
+- Uses `azcopy` for upload/download instead of direct `robocopy` to a shared path.
+- Uses an atomic Blob lock object (`locks/sync.lock`) with `If-None-Match: *` for lock acquisition.
+- Merges `incoming/*` into a temporary local `master` folder, then uploads to `master/` in Blob.
+
+### Required tools and inputs
+
+- `azcopy` available on each VM.
+- A Blob container URL with SAS token:
+
+```text
+https://<storage-account>.blob.core.windows.net/<container>?<sas-token>
+```
+
+### Example run (Blob mode)
+
+```powershell
+powershell.exe -ExecutionPolicy Bypass -File "C:\Scripts\Sync-MiramarRes-Blob.ps1" `
+  -ContainerUrl "https://<storage-account>.blob.core.windows.net/miramarres-sync?<sas-token>"
+```
+
+### Notes for Option B
+
+- This implementation demonstrates the code changes needed for Blob mode while preserving the same push/merge/pull concept.
+- For production, prefer short-lived SAS, private networking, and periodic lock cleanup policy.
